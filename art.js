@@ -67,6 +67,7 @@ function paintMap(w){const t=TH[w.th],c=mk(w.w*16,w.h*16),x=c.getContext('2d'),a
  for(let j=0;j<w.h;j++)for(let i=0;i<w.w;i++){const X=i*16,Y=j*16;if(!at(i,j)){rc(x,X,Y,16,16,t.f[(i+j)&1]);
    if(ht){for(let q=0;q<16;q+=4)rc(x,X+q,Y+((q/4+i+j)%2?2:10),2,2,t.a[0]);rc(x,X+7,Y+7,2,2,t.a[1]);rc(x,X+6,Y+3,4,1,t.a[0]);rc(x,X+6,Y+12,4,1,t.a[0])}
    else if(hb){if(Math.random()<.3){const a=pick(t.a),k=RI(0,2),sx=X+RI(1,8),sy=Y+RI(1,8);x.globalAlpha=.6;if(k===0){for(let q=0;q<6;q++)rc(x,sx+q,sy+[0,1,2,2,1,0][q],1,2,a)}else if(k===1){rc(x,sx,sy,5,1,a);rc(x,sx,sy,1,5,a);rc(x,sx+4,sy,1,5,a);rc(x,sx,sy+4,5,1,a)}else{for(let q=0;q<5;q++)rc(x,sx+q,sy+q,2,1,a)}x.globalAlpha=1}for(let q=0;q<3;q++)rc(x,X+RI(0,15),Y+RI(0,15),1,1,shade(t.f[0],.25))}
+   else if(w.th==='woods'){rc(x,X,Y,16,16,t.f[0]);for(let q=0;q<9;q++)rc(x,X+RI(0,15),Y+RI(0,15),RI(1,3),1,pick([t.f[1],t.a[0],t.a[1]]))}
    else{x.fillStyle=t.a[1];x.fillRect(X,Y+15,16,1);x.fillRect(X+(j%2?7:15),Y,1,16);for(let q=0;q<4;q++)rc(x,X+RI(0,15),Y+RI(0,14),RI(1,3),1,t.a[RI(0,1)]);if(Math.random()<.12){let a=X+RI(3,12),b=Y;for(let q=0;q<9;q++){rc(x,a,b,1,2,t.a[1]);a+=RI(-1,1);b+=1}}}
    if(at(i,j-1)){x.fillStyle='rgba(8,3,14,.5)';x.fillRect(X,Y,16,3);x.fillStyle='rgba(8,3,14,.25)';x.fillRect(X,Y+3,16,3)}if(at(i-1,j)){x.fillStyle='rgba(8,3,14,.3)';x.fillRect(X,Y,2,16)}}
   else{rc(x,X,Y,16,16,t.cap);if(Math.random()<.2)rc(x,X+RI(2,12),Y+RI(2,12),2,1,shade(t.cap,.12));

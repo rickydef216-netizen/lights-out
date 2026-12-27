@@ -1,7 +1,7 @@
 'use strict';
 /* Online play with a room code. Phones talk directly to each other (WebRTC);
    a public PeerServer only introduces them. Everything received is checked before use. */
-const NV=2,PFX='lights-out-arcade-v2-',ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const NV=3,PFX='lights-out-arcade-v3-',ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const N={peer:null,c:null,host:0,on:0,code:'',last:0,rtt:80,fit:'none',wins:[0,0],tm:0,pt:0,try:0,busy:0};
 const num=(v,a,b,d=0)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;
 const tx=m=>{if(N.c&&N.c.open)try{N.c.send(m)}catch(e){}};
