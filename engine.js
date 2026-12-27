@@ -1,5 +1,6 @@
 'use strict';
 /* Lights Out Arcade: engine (screen, shader, font, input, sound, save) */
+var MP=null;
 const $=i=>document.getElementById(i),R=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a),RI=(a,b)=>Math.floor(R(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,TAU=Math.PI*2,hyp=Math.hypot,F=Math.floor,lerp=(a,b,t)=>a+(b-a)*t;
 const ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),dist=(a,b)=>hyp(a.x-b.x,a.y-b.y),adiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
