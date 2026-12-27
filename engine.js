@@ -20,7 +20,7 @@ function resize(){DPR=Math.min(3,window.devicePixelRatio||1);const dw=innerWidth
 /* ---- shader ---- */
 let gl=null,pr=null,uni={},tex=[];const ML=16;
 const FX={amb:[.3,.25,.4],glitch:0,surge:0,gray0:0,gray1:0,wave:[0,0,0],flash:0,flashC:[1,.95,.85],vig:.5,trans:0,tint:[1,1,1],waves:[],noise:0};
-let LT=[];
+let LT=[],QL=0;
 function light(x,y,r,i,col,sh=1,dx=0,dy=0,cs=-1){x-=cam.x;y-=cam.y;if(x<-r||y<-r||x>VW+r||y>VH+r||i<=0)return;LT.push([x,y,r,i,RGB(col),sh,dx,dy,cs])}
 const cam={x:0,y:0,sh:0};
 function initGL(){try{gl=cv.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false})}catch(e){}
@@ -65,7 +65,7 @@ const fL=new Float32Array(ML*4),fQ=new Float32Array(ML*4),fD=new Float32Array(ML
 function present(t){if(!gl)return;const kx=Math.round(cam.x),ky=Math.round(cam.y);gl.viewport(0,0,VW,VH);
  [SCN,EMI,HUD].forEach((c,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c)});
  if(occDirty){occDirty=false;gl.activeTexture(gl.TEXTURE3);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,64,64,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,occ)}
- if(LT.length>ML){const c=[VW/2,VH/2];LT.sort((a,b)=>(b[3]*b[2]-hyp(b[0]-c[0],b[1]-c[1])*.5)-(a[3]*a[2]-hyp(a[0]-c[0],a[1]-c[1])*.5));LT.length=ML}
+ const mxl=[ML,9,5][QL];if(LT.length>mxl){const c=[VW/2,VH/2];LT.sort((a,b)=>(b[3]*b[2]-hyp(b[0]-c[0],b[1]-c[1])*.5)-(a[3]*a[2]-hyp(a[0]-c[0],a[1]-c[1])*.5));LT.length=mxl}
  fL.fill(0);LT.forEach((l,i)=>{fL.set([l[0],l[1],l[2],l[3]],i*4);fQ.set([...l[4],l[5]],i*4);fD.set([l[6],l[7],l[8],0],i*4)});fW.fill(0);FX.waves.slice(-4).forEach((w,i)=>fW.set([w.x-kx,w.y-ky,w.r,w.s*(1-w.t/w.d)],i*4));
  const U=uni,rf=S.set.calm;gl.uniform2f(U.V,VW,VH);gl.uniform2f(U.K,kx,ky);gl.uniform4fv(U.L,fL);gl.uniform4fv(U.Q,fQ);gl.uniform4fv(U.D,fD);gl.uniform4fv(U.W,fW);gl.uniform3fv(U.A,FX.amb);gl.uniform3f(U.P,FX.wave[0],FX.wave[1],FX.wave[2]);gl.uniform3fv(U.Tn,FX.tint);gl.uniform3fv(U.FC,FX.flashC);gl.uniform2f(U.Gy,FX.gray0,FX.gray1);
  gl.uniform1f(U.gt,rf?Math.min(.12,FX.glitch):Math.min(1,FX.glitch));gl.uniform1f(U.tm,t%600);gl.uniform1f(U.su,rf?FX.surge*.35:FX.surge);gl.uniform1f(U.fl,clamp(rf?FX.flash*.15:FX.flash*.7,0,1));gl.uniform1f(U.vg,FX.vig);gl.uniform1f(U.tr,FX.trans);gl.uniform1f(U.ns,FX.noise);gl.drawArrays(gl.TRIANGLES,0,3);LT=[]}
@@ -87,12 +87,12 @@ function box(x,X,Y,w,h,f=C.D,b=C.U){rc(x,X+1,Y,w-2,h,C.x);rc(x,X,Y+1,w,h-2,C.x);
 
 /* ---- save ---- */
 const KEY='lights-out-arcade-2';
-const fresh=()=>({v:2,tix:0,own:{},outfit:'none',pet:'none',found:{},q:{moss:0,coil:0,pim:0},cnt:{gens:0,dark:0,marbles:0,nights:0,kills:0,stages:0},ends:{},met:{},set:{music:1,sfx:1,shake:1,calm:0,auto:0,swap:0,size:1},btn:{},run:null});
+const fresh=()=>({v:2,tix:0,own:{},outfit:'none',pet:'none',found:{},q:{moss:0,coil:0,pim:0},syn:{},tro:{},heat:0,cnt:{gens:0,dark:0,marbles:0,nights:0,kills:0,stages:0,wrecks:0,near:0,jumps:0,combo:0,road:0,quiet:0},ends:{},met:{},set:{music:1,sfx:1,shake:1,calm:0,auto:0,swap:0,size:1},btn:{},run:null});
 let S=fresh();
 function clean(o){const f=fresh();if(!o||typeof o!=='object')return f;const n=v=>Number.isFinite(+v)?Math.max(0,F(+v)):0,m=(a,b)=>{for(const k in b||{})if(/^[\w-]{1,20}$/.test(k))a[k]=typeof b[k]==='string'?b[k].slice(0,20):n(b[k])};
- f.tix=n(o.tix);for(const k of['own','found','ends','met'])m(f[k],o[k]);for(const k of['q','cnt','set'])for(const j in f[k])if((o[k]||{})[j]!==undefined)f[k][j]=n(o[k][j]);f.set.size=clamp(f.set.size,0,2);
+ f.tix=n(o.tix);f.heat=clamp(n(o.heat),0,5);for(const k of['own','found','ends','met','syn','tro'])m(f[k],o[k]);for(const k of['q','cnt','set'])for(const j in f[k])if((o[k]||{})[j]!==undefined)f[k][j]=n(o[k][j]);f.set.size=clamp(f.set.size,0,2);
  f.outfit=String(o.outfit||'none').slice(0,12);f.pet=String(o.pet||'none').slice(0,12);for(const k of['dash','surge','use']){const b=(o.btn||{})[k];if(Array.isArray(b)&&b.length===2&&b.every(Number.isFinite))f.btn[k]=[b[0],b[1]]}
- const r=o.run;if(r&&Array.isArray(r.items)){f.run={items:r.items.filter(i=>typeof i==='string').slice(0,40),hp:Math.max(1,n(r.hp)),wep:String(r.wep||'spark').slice(0,12),cel:Math.min(3,n(r.cel)),hot:Math.min(3,n(r.hot)),coins:Math.min(3,n(r.coins)),pw:{},shop:(Array.isArray(r.shop)?r.shop:[]).filter(i=>typeof i==='string').slice(0,4),snack:n(r.snack),lost:n(r.lost)};for(const k of['cel','hot','shop','snack'])f.run.pw[k]=(r.pw||{})[k]?1:0}
+ const r=o.run;if(r&&Array.isArray(r.items)){f.run={items:r.items.filter(i=>typeof i==='string').slice(0,40),hp:Math.max(1,n(r.hp)),wep:String(r.wep||'spark').slice(0,12),cel:Math.min(3,n(r.cel)),hot:Math.min(3,n(r.hot)),road:Math.min(3,n(r.road)),heat:clamp(n(r.heat),0,5),wl:Math.min(3,n(r.wl)),coins:Math.min(3,n(r.coins)),pw:{},shop:(Array.isArray(r.shop)?r.shop:[]).filter(i=>typeof i==='string').slice(0,4),snack:n(r.snack),lost:n(r.lost)};for(const k of['cel','hot','road','shop','snack'])f.run.pw[k]=(r.pw||{})[k]?1:0}
  return f}
 try{S=clean(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -124,7 +124,7 @@ function tone(f,f2,d,ty,v,dl=0,out){if(!AC)return;const t=AC.currentTime+dl,o=AC
 function hiss(d,v,fr,dl=0,out){if(!AC)return;const t=AC.currentTime+dl,s=AC.createBufferSource(),a=AC.createGain(),f=AC.createBiquadFilter();s.buffer=nz;f.type='bandpass';f.frequency.value=fr;f.Q.value=.8;a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f);f.connect(a);a.connect(out||sg);s.start(t,0,Math.min(.58,d+.02))}
 const SF={ui:v=>tone(660,880,.05,'square',.08),shoot:v=>tone(R(700,820),260,.06,'square',.07),pop:v=>{hiss(.12,.3,1200);tone(500,120,.1,'square',.1)},zap:v=>{tone(1800,300,.09,'sawtooth',.1);hiss(.06,.15,5000)},hit:v=>tone(R(230,300),120,.05,'square',.12),kill:v=>{hiss(.2,.35,800);tone(420,60,.18,'square',.12)},hurt:v=>{tone(240,50,.35,'sawtooth',.35);hiss(.25,.4,350)},dash:v=>hiss(.18,.35,2400),boom:v=>{hiss(.5,.7,180);tone(110,26,.45,'sine',.7)},tix:v=>{tone(1050,1050,.04,'square',.07);tone(1570,1570,.07,'square',.06,.05)},heal:v=>[523,784].forEach((f,i)=>tone(f,f,.14,'triangle',.25,i*.08)),item:v=>[523,659,784,1046,1318].forEach((f,i)=>tone(f,f,.18,'square',.1,i*.07)),power:v=>{tone(60,480,.7,'sawtooth',.18);[440,554,659,880].forEach((f,i)=>tone(f,f,.6,'square',.06,.4+i*.05))},surge:v=>{tone(100,1600,.6,'sawtooth',.2);hiss(.6,.4,1500)},boss:v=>{tone(66,40,1.3,'sawtooth',.4);tone(99,58,1.3,'square',.14)},bell:v=>{tone(1244,1240,1.1,'triangle',.4*v);tone(2489,2480,.7,'sine',.2*v);tone(3110,3100,.3,'sine',.1*v)},step:v=>hiss(.04,.12*v,500),door:v=>{tone(90,60,.25,'square',.15);hiss(.2,.2,300)},scare:v=>{tone(1400,180,.7,'sawtooth',.4);tone(1480,150,.7,'square',.25);hiss(.55,.6,1500)},beat:v=>{tone(62,38,.13,'sine',.8*v);tone(56,34,.13,'sine',.6*v,.17)},no:v=>tone(150,110,.15,'square',.14),flash:v=>{hiss(.3,.5,4000);tone(2000,3200,.2,'sine',.15)},whirl:v=>{tone(120,1200,.8,'square',.1);tone(180,1800,.8,'sawtooth',.08)},talk:v=>tone(R(300,480),R(300,480),.035,'square',.06),crash:v=>{hiss(.25,.45,1000);tone(180,60,.12,'square',.12)}};
 const lastS={};function sfx(n,v=1){if(!AC||!S.set.sfx||v<.02)return;const t=AC.currentTime;if(t-(lastS[n]||-1)<.04)return;lastS[n]=t;SF[n](v)}
-const SONG={title:{b:92,r:45,s:[0,3,5,7,10,12,15],l:.6},hub:{b:100,r:43,s:[0,2,4,7,9,12,14],l:.8},cellar:{b:126,r:40,s:[0,3,5,6,7,10,12],l:1},boss:{b:148,r:38,s:[0,1,3,7,8,12,13],l:1.2},hotel:{b:54,r:33,s:[0,1,6,7,11,13,18],l:0},none:null};
+const SONG={title:{b:92,r:45,s:[0,3,5,7,10,12,15],l:.6},hub:{b:100,r:43,s:[0,2,4,7,9,12,14],l:.8},cellar:{b:126,r:40,s:[0,3,5,6,7,10,12],l:1},boss:{b:148,r:38,s:[0,1,3,7,8,12,13],l:1.2},hotel:{b:54,r:33,s:[0,1,6,7,11,13,18],l:0},road:{b:138,r:41,s:[0,3,5,7,10,12,17],l:1.1},none:null};
 function setSong(n){if(song===n)return;song=n;mstep=0;mel=Array.from({length:32},(_,i)=>i%2&&Math.random()<.6?-1:RI(0,6))}mel=Array.from({length:32},(_,i)=>i%2?-1:RI(0,6));
 setInterval(()=>{if(!AC||AC.state!=='running'||!S.set.music||!SONG[song])return;const q=SONG[song],N=AC.currentTime;if(mt<N-.3)mt=N+.05;while(mt<N+.25){const s=mstep%32,d=mt-N,m=n=>440*Math.pow(2,(n-69)/12),rt=q.r+[0,0,-4,-2][F(mstep/32)%4];
  if(song==='hotel'){if(s%16===0)tone(m(rt),m(rt)*.99,3.4,'triangle',.5,d,mg);if(mel[s]>=0&&s%6===0)tone(m(rt+36+q.s[mel[s]]),m(rt+36+q.s[mel[s]])*.98,1.4,'sine',.1,d,mg);if(s===20)hiss(.5,.05,900,d,mg)}
