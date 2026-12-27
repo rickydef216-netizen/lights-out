@@ -14,7 +14,7 @@ const cv=$('c');let VW=400,VH=190,PX=2,DPR=1,INS={l:0,r:0,t:0,b:0},portrait=fals
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const SCN=mk(4,4),EMI=mk(4,4),HUD=mk(4,4);let g=SCN.getContext('2d'),e2=EMI.getContext('2d'),u=HUD.getContext('2d');
 function resize(){DPR=Math.min(3,window.devicePixelRatio||1);const dw=innerWidth*DPR,dh=innerHeight*DPR;portrait=innerHeight>innerWidth*1.02;
- PX=Math.max(1,Math.round(Math.min(dw,dh)/190));VW=Math.min(520,Math.ceil(dw/PX));VH=Math.ceil(dh/PX);for(const c of[cv,SCN,EMI,HUD]){c.width=VW;c.height=VH}
+ PX=Math.max(1,Math.min(Math.round(Math.min(dw,dh)/190),Math.floor(Math.max(dw,dh)/330)));VW=Math.min(520,Math.ceil(dw/PX));VH=Math.ceil(dh/PX);for(const c of[cv,SCN,EMI,HUD]){c.width=VW;c.height=VH}
  cv.style.width=VW*PX/DPR+'px';cv.style.height=VH*PX/DPR+'px';for(const c of[g,e2,u])c.imageSmoothingEnabled=false;
  const s=getComputedStyle($('safe')),q=v=>Math.ceil((parseFloat(v)||0)*DPR/PX);INS={l:q(s.paddingLeft),r:q(s.paddingRight),t:q(s.paddingTop),b:q(s.paddingBottom)};if(window.onSize)onSize()}
 
