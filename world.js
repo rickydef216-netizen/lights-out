@@ -35,7 +35,7 @@ function give(i,quiet){if(!i)return;const o=ST.hp;if(run.items.includes(i)){run.
 const ix=(i,j)=>j*W.w+i,tg=(i,j)=>i<0||j<0||i>=W.w||j>=W.h?1:W.g[ix(i,j)];
 const tAt=(x,y)=>tg(F(x/16),F(y/16)),solid=v=>v>0;
 function blk(x,y,r){for(let j=F((y-r)/16);j<=F((y+r)/16);j++)for(let i=F((x-r)/16);i<=F((x+r)/16);i++)if(solid(tg(i,j)))return true;return false}
-function mvE(e,dx,dy){const r=e.r*.8;let h=0;if(e.fly){const X=e.x+dx,Y=e.y+dy;const b=e.boss?32+e.r*.8:24,c=e.boss?64:32,q=e.boss?40:24;if(X>b&&X<W.w*16-b)e.x=X;else{h|=1;e.x=clamp(e.x,b,W.w*16-b)}if(Y>c&&Y<W.h*16-q)e.y=Y;else{h|=2;e.y=clamp(e.y,c,W.h*16-q)}return h}
+function mvE(e,dx,dy){const r=Math.min(e.r*.8,7.6);let h=0;if(e.fly){const X=e.x+dx,Y=e.y+dy;const b=e.boss?32+e.r*.8:24,c=e.boss?64:32,q=e.boss?40:24;if(X>b&&X<W.w*16-b)e.x=X;else{h|=1;e.x=clamp(e.x,b,W.w*16-b)}if(Y>c&&Y<W.h*16-q)e.y=Y;else{h|=2;e.y=clamp(e.y,c,W.h*16-q)}return h}
  if(blk(e.x,e.y,r)){let b=null,bd=1e9;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const a=F(e.x/16)+i,c=F(e.y/16)+j;if(!solid(tg(a,c))){const d=hyp(a*16+8-e.x,c*16+8-e.y);if(d<bd){bd=d;b=[a*16+8,c*16+8]}}}if(b){e.x+=(b[0]-e.x)*.25;e.y+=(b[1]-e.y)*.25}return 0}
  const n=Math.max(1,Math.ceil(hyp(dx,dy)/5));for(let k=0;k<n;k++){if(!blk(e.x+dx/n,e.y,r))e.x+=dx/n;else h|=1;if(!blk(e.x,e.y+dy/n,r))e.y+=dy/n;else h|=2}return h}
 function los(a,b,st=9){const d=dist(a,b),n=Math.ceil(d/st);for(let i=1;i<n;i++){const v=tAt(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n);if(v&&v!==2)return false}return true}
