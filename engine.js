@@ -12,17 +12,28 @@ const rgbC={};const RGB=c=>rgbC[c]||(rgbC[c]=hex(c));
 /* ---- screen ---- */
 const cv=$('c');let VW=400,VH=190,PX=2,DPR=1,INS={l:0,r:0,t:0,b:0},portrait=false;
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+/* K: how many screen pixels one world unit takes. Sharp = 1.25, Classic = 1. KW: the same for the scene on screen now (the road draws at full detail by itself) */
+let K=1.25;try{if(localStorage.getItem('lights-out-classic')==='1')K=1}catch(e){}
+let KW=K,UVW=400,UVH=190,INW=0;const rnd=v=>Math.floor(v+.5001),CP2=CanvasRenderingContext2D.prototype,fr=(x,a,b,w,h)=>CP2.fillRect.call(x,a,b,w,h),di=(x,...a)=>CP2.drawImage.apply(x,a),trR=(x,a,b)=>CP2.translate.call(x,a,b);
+/* a drawing surface that takes world units and snaps to real pixels; x.ks is its scale */
+function patch(x,ks){x.ks=ks;x.imageSmoothingEnabled=false;x.fillRect=function(a,b,w,h){const k=this.ks;if(k===1)return fr(this,a,b,w,h);const p=rnd(a*k),q=rnd(b*k);fr(this,p,q,Math.max(1,rnd((a+w)*k)-p),Math.max(1,rnd((b+h)*k)-q))};x.clearRect=function(a,b,w,h){const k=this.ks;CP2.clearRect.call(this,Math.floor(a*k),Math.floor(b*k),Math.ceil(w*k)+1,Math.ceil(h*k)+1)};x.translate=function(a,b){const k=this.ks;trR(this,Math.trunc(a*k+Math.sign(a)*.5),Math.trunc(b*k+Math.sign(b)*.5))};x.rect=function(a,b,w,h){const k=this.ks;CP2.rect.call(this,a*k,b*k,w*k,h*k)};
+ x.drawImage=function(i,...a){const k=this.ks;if(k===1)return di(this,i,...a);if(a.length===2)return di(this,i,rnd(a[0]*k),rnd(a[1]*k),i.K?i.width:rnd(i.width*k),i.K?i.height:rnd(i.height*k));if(a.length===4)return di(this,i,rnd(a[0]*k),rnd(a[1]*k),rnd(a[2]*k),rnd(a[3]*k));di(this,i,a[0],a[1],a[2],a[3],rnd(a[4]*k),rnd(a[5]*k),rnd(a[6]*k),rnd(a[7]*k))};return x}
+const mkK=(w,h,o)=>{const c=mk(Math.ceil(w*K),Math.ceil(h*K));c.K=K;patch(c.getContext('2d',o),K);return c};
+/* run drawing code around a point, in world units, on any surface */
+function at(x,X,Y,fn,e){const s=[x,e].filter((q,i)=>q&&(i===0||q!==x)),o=s.map(q=>q.ks||1);s.forEach((q,i)=>{q.save();trR(q,rnd(X*o[i]),rnd(Y*o[i]));q.ks=K});try{fn()}finally{s.forEach((q,i)=>{q.restore();q.ks=o[i]})}}
+/* while f runs, VW and VH are the visible world, not the interface */
+function inW(f){if(INW)return f();INW=1;VW=UVW/KW;VH=UVH/KW;try{return f()}finally{INW=0;VW=UVW;VH=UVH}}
 const SCN=mk(4,4),EMI=mk(4,4),HUD=mk(4,4);let g=SCN.getContext('2d'),e2=EMI.getContext('2d'),u=HUD.getContext('2d');
 function resize(){DPR=Math.min(3,window.devicePixelRatio||1);const dw=innerWidth*DPR,dh=innerHeight*DPR;portrait=innerHeight>innerWidth*1.02;
- PX=Math.max(1,Math.min(Math.round(Math.min(dw,dh)/190),Math.floor(Math.max(dw,dh)/330)));VW=Math.min(520,Math.ceil(dw/PX));VH=Math.ceil(dh/PX);for(const c of[cv,SCN,EMI,HUD]){c.width=VW;c.height=VH}
- cv.style.width=VW*PX/DPR+'px';cv.style.height=VH*PX/DPR+'px';for(const c of[g,e2,u])c.imageSmoothingEnabled=false;
+ PX=Math.max(1,Math.round(Math.max(1,Math.min(Math.round(Math.min(dw,dh)/190),Math.floor(Math.max(dw,dh)/330)))/K));VW=Math.min(660,Math.ceil(dw/PX));VH=Math.ceil(dh/PX);UVW=VW;UVH=VH;for(const c of[cv,SCN,EMI,HUD]){c.width=VW;c.height=VH}
+ cv.style.width=VW*PX/DPR+'px';cv.style.height=VH*PX/DPR+'px';for(const c of[g,e2,u])patch(c,c===u?1:KW);
  const s=getComputedStyle($('safe')),q=v=>Math.ceil((parseFloat(v)||0)*DPR/PX);INS={l:q(s.paddingLeft),r:q(s.paddingRight),t:q(s.paddingTop),b:q(s.paddingBottom)};if(window.onSize)onSize()}
 
 /* ---- shader ---- */
 let gl=null,pr=null,uni={},tex=[];const ML=16;
 const FX={amb:[.3,.25,.4],glitch:0,surge:0,gray0:0,gray1:0,wave:[0,0,0],flash:0,flashC:[1,.95,.85],vig:.5,trans:0,tint:[1,1,1],waves:[],noise:0};
 let LT=[],QL=0;
-function light(x,y,r,i,col,sh=1,dx=0,dy=0,cs=-1){x-=cam.x;y-=cam.y;if(x<-r||y<-r||x>VW+r||y>VH+r||i<=0)return;LT.push([x,y,r,i,RGB(col),sh,dx,dy,cs])}
+function light(x,y,r,i,col,sh=1,dx=0,dy=0,cs=-1){x-=cam.x;y-=cam.y;if(x<-r||y<-r||x>VW+r||y>VH+r||i<=0)return;LT.push([x*KW,y*KW,r*KW,i,RGB(col),sh,dx,dy,cs])}
 const cam={x:0,y:0,sh:0};
 function initGL(){try{gl=cv.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false})}catch(e){}
  if(!gl)return;const S=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
@@ -32,7 +43,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform sampler2D S,E,H,O;uniform vec2 V,K;uniform vec4 L[${ML}],Q[${ML}],D[${ML}],W[4];uniform vec3 A,P,Tn,FC;uniform vec2 Gy;uniform float gt,tm,su,fl,vg,tr,ns;
+uniform sampler2D S,E,H,O;uniform vec2 V,K;uniform vec4 L[${ML}],Q[${ML}],D[${ML}],W[4];uniform vec3 A,P,Tn,FC;uniform vec2 Gy;uniform float ts,gt,tm,su,fl,vg,tr,ns;
 float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float by(vec2 p){vec2 a=mod(p,2.),b=mod(floor(p*.5),2.);return (mod(a.x*2.+a.y*3.,4.)*4.+mod(b.x*2.+b.y*3.,4.))/16.;}
 void main(){vec2 p=vec2(floor(gl_FragCoord.x),V.y-1.-floor(gl_FragCoord.y)),q=p;
@@ -40,14 +51,14 @@ void main(){vec2 p=vec2(floor(gl_FragCoord.x),V.y-1.-floor(gl_FragCoord.y)),q=p;
  for(int i=0;i<4;i++){vec2 d=q-W[i].xy;float l=length(d);float k=1.-abs(l-W[i].z)/12.;if(k>0.&&W[i].w>0.)q-=normalize(d+.01)*k*W[i].w;}
  if(gt>0.){float r=floor(p.y/(3.+floor(h(vec2(floor(tm*7.),2.))*9.)));float z=h(vec2(r,floor(tm*14.)));if(z>1.-gt*.6)q.x+=(h(vec2(r,floor(tm*14.)+9.))-.5)*50.*gt;}
  q=floor(q);vec2 uv=(q+.5)/V;vec3 s=texture2D(S,uv).rgb;if(gt>.03){float o=floor(1.+gt*4.)/V.x;s.r=texture2D(S,uv+vec2(o,0.)).r;s.b=texture2D(S,uv-vec2(o,0.)).b;}
- vec3 li=A;vec2 w=q+K,tt=floor(w/16.);
+ vec3 li=A;vec2 w=q+K,tt=floor(w/ts);
  for(int i=0;i<${ML};i++){vec4 l=L[i];if(l.w<=0.)break;vec2 d=q-l.xy;float n=length(d);if(n>=l.z)continue;float a=1.-n/l.z;a=a*a*(1.6-.6*a)*l.w;
-  vec4 c=D[i];if(c.z>-1.){float k=dot(d/max(n,.01),c.xy);a*=smoothstep(c.z,c.z+.1,k)+step(n,9.)*.4;}if(a<.01)continue;
-  if(Q[i].a>.5){float o=0.;for(int j=1;j<13;j++){vec2 m=l.xy+K+d*(float(j)/13.);vec2 t=floor(m/16.);if(t!=tt&&texture2D(O,(t+.5)/64.).r>.5){o=1.;break;}}if(o>.5)continue;}
+  vec4 c=D[i];if(c.z>-1.){float k=dot(d/max(n,.01),c.xy);a*=smoothstep(c.z,c.z+.1,k)+step(n,12.)*.4;}if(a<.01)continue;
+  if(Q[i].a>.5){float o=0.;for(int j=1;j<13;j++){vec2 m=l.xy+K+d*(float(j)/13.);vec2 t=floor(m/ts);if(t!=tt&&texture2D(O,(t+.5)/64.).r>.5){o=1.;break;}}if(o>.5)continue;}
   li+=Q[i].rgb*a;}
- float mx=max(li.r,max(li.g,li.b));float qz=floor(mx*7.+by(p)*.8)/7.;li*=min(1.22,qz+.03)/max(mx,.001);
+ float mx=max(li.r,max(li.g,li.b));float qz=floor(mx*7.+by(p)*.8)/7.;li*=min(1.3,qz+.03)/max(mx,.001);
  vec3 col=s*li;
- float dw=length(floor((w-P.xy)/8.)*8.)+h(floor(w/8.))*14.;float gr=(dw<P.z?Gy.y:Gy.x)*(1.-smoothstep(.45,1.05,mx)*.85);float lm=dot(col,vec3(.3,.55,.15));col=mix(col,vec3(lm)*vec3(.72,.7,.95),gr);if(P.z>0.&&dw>P.z-9.&&dw<P.z&&P.z<900.)col+=vec3(.55,.42,.15);
+ float dw=length(floor((w-P.xy)/8.)*8.)+h(floor(w/8.))*14.;float gr=(dw<P.z?Gy.y:Gy.x)*(1.-smoothstep(.45,1.05,mx)*.85);float lm=dot(col,vec3(.3,.55,.15));col=mix(col,vec3(lm)*vec3(.72,.7,.95),gr);if(P.z>0.&&dw>P.z-9.&&dw<P.z&&P.z<1100.)col+=vec3(.55,.42,.15);
  vec4 em=texture2D(E,uv);vec3 bl=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));bl+=texture2D(E,uv+floor(o*2.5+.5)/V).rgb+texture2D(E,uv+floor(o*5.+.5)/V).rgb*.6;}
  col=col*(1.-em.a)+em.rgb+bl*.075;
  col*=Tn;if(su>0.){vec3 z=col.brg;z=mix(z,vec3(1.)-z*.9,.12);col=mix(col,z*1.15,su);}
@@ -57,18 +68,18 @@ void main(){vec2 p=vec2(floor(gl_FragCoord.x),V.y-1.-floor(gl_FragCoord.y)),q=p;
  vec4 hd=texture2D(H,(p+.5)/V);col=col*(1.-hd.a)+hd.rgb;gl_FragColor=vec4(col,1.);}`));
  gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const a=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
- for(const n of['S','E','H','O','V','K','L','Q','D','W','A','P','Tn','FC','Gy','gt','tm','su','fl','vg','tr','ns'])uni[n]=gl.getUniformLocation(pr,n)||gl.getUniformLocation(pr,n+'[0]');
+ for(const n of['S','E','H','O','V','K','L','Q','D','W','A','P','Tn','FC','Gy','ts','gt','tm','su','fl','vg','tr','ns'])uni[n]=gl.getUniformLocation(pr,n)||gl.getUniformLocation(pr,n+'[0]');
  tex=[0,1,2,3].map(i=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t});
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);['S','E','H','O'].forEach((n,i)=>gl.uniform1i(uni[n],i));occDirty=true}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();gl=null});cv.addEventListener('webglcontextrestored',()=>initGL());
 let occDirty=true,occ=new Uint8Array(4096);
 const fL=new Float32Array(ML*4),fQ=new Float32Array(ML*4),fD=new Float32Array(ML*4),fW=new Float32Array(16);
-function present(t){if(!gl)return;const kx=Math.round(cam.x),ky=Math.round(cam.y);gl.viewport(0,0,VW,VH);
+function present(t){if(!gl)return;const kx=rnd(cam.x*KW),ky=rnd(cam.y*KW);gl.viewport(0,0,VW,VH);
  [SCN,EMI,HUD].forEach((c,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c)});
  if(occDirty){occDirty=false;gl.activeTexture(gl.TEXTURE3);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,64,64,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,occ)}
  const mxl=[ML,9,5][QL];if(LT.length>mxl){const c=[VW/2,VH/2];LT.sort((a,b)=>(b[3]*b[2]-hyp(b[0]-c[0],b[1]-c[1])*.5)-(a[3]*a[2]-hyp(a[0]-c[0],a[1]-c[1])*.5));LT.length=mxl}
- fL.fill(0);LT.forEach((l,i)=>{fL.set([l[0],l[1],l[2],l[3]],i*4);fQ.set([...l[4],l[5]],i*4);fD.set([l[6],l[7],l[8],0],i*4)});fW.fill(0);FX.waves.slice(-4).forEach((w,i)=>fW.set([w.x-kx,w.y-ky,w.r,w.s*(1-w.t/w.d)],i*4));
- const U=uni,rf=S.set.calm;gl.uniform2f(U.V,VW,VH);gl.uniform2f(U.K,kx,ky);gl.uniform4fv(U.L,fL);gl.uniform4fv(U.Q,fQ);gl.uniform4fv(U.D,fD);gl.uniform4fv(U.W,fW);gl.uniform3fv(U.A,FX.amb);gl.uniform3f(U.P,FX.wave[0],FX.wave[1],FX.wave[2]);gl.uniform3fv(U.Tn,FX.tint);gl.uniform3fv(U.FC,FX.flashC);gl.uniform2f(U.Gy,FX.gray0,FX.gray1);
+ fL.fill(0);LT.forEach((l,i)=>{fL.set([l[0],l[1],l[2],l[3]],i*4);fQ.set([...l[4],l[5]],i*4);fD.set([l[6],l[7],l[8],0],i*4)});fW.fill(0);FX.waves.slice(-4).forEach((w,i)=>fW.set([w.x*KW-kx,w.y*KW-ky,w.r*KW,w.s*(1-w.t/w.d)],i*4));
+ const U=uni,rf=S.set.calm;gl.uniform2f(U.V,VW,VH);gl.uniform2f(U.K,kx,ky);gl.uniform4fv(U.L,fL);gl.uniform4fv(U.Q,fQ);gl.uniform4fv(U.D,fD);gl.uniform4fv(U.W,fW);gl.uniform3fv(U.A,FX.amb);gl.uniform3f(U.P,FX.wave[0]*KW,FX.wave[1]*KW,FX.wave[2]*(FX.wave[2]<800?KW:1.4));gl.uniform1f(U.ts,16*KW);gl.uniform3fv(U.Tn,FX.tint);gl.uniform3fv(U.FC,FX.flashC);gl.uniform2f(U.Gy,FX.gray0,FX.gray1);
  gl.uniform1f(U.gt,rf?Math.min(.12,FX.glitch):Math.min(1,FX.glitch));gl.uniform1f(U.tm,t%600);gl.uniform1f(U.su,rf?FX.surge*.35:FX.surge);gl.uniform1f(U.fl,clamp(rf?FX.flash*.15:FX.flash*.7,0,1));gl.uniform1f(U.vg,FX.vig);gl.uniform1f(U.tr,FX.trans);gl.uniform1f(U.ns,FX.noise);gl.drawArrays(gl.TRIANGLES,0,3);LT=[]}
 
 /* ---- pixel font (5x7 columns) ---- */
@@ -76,19 +87,33 @@ const FD='0000000000 00005F0000 0007000700 147F147F14 242A7F2A12 2313086462 3649
 const GW=[],GX=[];FD.forEach((s,i)=>{const c=[0,1,2,3,4].map(k=>parseInt(s.substr(k*2,2),16));let a=c.findIndex(v=>v),b=4;while(b>0&&!c[b])b--;if(a<0){a=0;b=2}GX[i]=c.slice(a,b+1);GW[i]=b-a+1});
 const atl={};function atlas(col){if(atl[col])return atl[col];const c=mk(FD.length*6,8),x=c.getContext('2d');x.fillStyle=col;GX.forEach((cs,i)=>cs.forEach((v,k)=>{for(let b=0;b<8;b++)if(v>>b&1)x.fillRect(i*6+k,b,1,1)}));return atl[col]=c}
 const tw=(s,z=1)=>{let w=0;for(const c of String(s))w+=(GW[c.charCodeAt(0)-32]||3)+1;return(w-1)*z};
-function T(x,s,X,Y,col=C.w,al=0,z=1,sh=C.k){s=String(s);X=Math.round(X-(al===1?tw(s,z)/2:al===2?tw(s,z):0));Y=Math.round(Y);const put=(c,ox,oy)=>{const a=atlas(c);let q=X+ox;for(const h of s){const i=h.charCodeAt(0)-32;if(i>=0&&i<FD.length){x.drawImage(a,i*6,0,GW[i],8,q,Y+oy,GW[i]*z,8*z);q+=(GW[i]+1)*z}}};if(sh){put(sh,z,z);put(sh,0,z);}put(col,0,0)}
+function T(x,s,X,Y,col=C.w,al=0,z=1,sh=C.k){s=String(s);const kk=x.ks||1;X=Math.round(X*kk-(al===1?tw(s,z)/2:al===2?tw(s,z):0));Y=Math.round(Y*kk);const put=(c,ox,oy)=>{const a=atlas(c);let q=X+ox;for(const h of s){const i=h.charCodeAt(0)-32;if(i>=0&&i<FD.length){di(x,a,i*6,0,GW[i],8,q,Y+oy,GW[i]*z,8*z);q+=(GW[i]+1)*z}}};if(sh){put(sh,z,z);put(sh,0,z);}put(col,0,0)}
 const wrapC={};function wrap(s,w){const k=s+w;if(wrapC[k])return wrapC[k];const o=[];let l='';for(const a of s.split(' ')){const t=l?l+' '+a:a;if(tw(t)>w&&l){o.push(l);l=a}else l=t}o.push(l);return wrapC[k]=o}
 
 /* ---- pixel shapes ---- */
-const rc=(x,X,Y,w,h,c)=>{x.fillStyle=c;x.fillRect(Math.round(X),Math.round(Y),Math.round(w),Math.round(h))};
-function pc(x,X,Y,r,c,ry=r){X=Math.round(X);Y=Math.round(Y);x.fillStyle=c;const n=Math.ceil(ry);for(let j=-n;j<n;j++){const v=(j+.5)/ry;if(Math.abs(v)>1)continue;const w=Math.round(Math.sqrt(1-v*v)*r);if(w>0)x.fillRect(X-w,Y+j,w*2,1)}}
-function ring(x,X,Y,r,c,n=1){x.fillStyle=c;const k=Math.max(8,Math.ceil(r*6));for(let i=0;i<k;i++){const a=i/k*TAU;x.fillRect(Math.round(X+Math.cos(a)*r-.5),Math.round(Y+Math.sin(a)*r-.5),n,n)}}
-function ln(x,a,b,c2,d,c,n=1){x.fillStyle=c;const k=Math.max(1,Math.ceil(Math.max(Math.abs(c2-a),Math.abs(d-b))));for(let i=0;i<=k;i++)x.fillRect(Math.round(a+(c2-a)*i/k-(n>>1)),Math.round(b+(d-b)*i/k-(n>>1)),n,n)}
+let SHD=0;
+const RMP={};
+/* five tones for one color: shadows lean violet, lights lean warm */
+function ramp(c){if(Array.isArray(c))return c;if(RMP[c])return RMP[c];const q=c.length===7?RGB(c):[1,1,1],m=(t,k)=>'#'+q.map((v,i)=>clamp(Math.round((v+(t[i]-v)*k)*255),0,255).toString(16).padStart(2,'0')).join('');return RMP[c]=[m([.07,.03,.14],.66),m([.12,.05,.2],.36),c.length===7?c:'#ffffff',m([1,.95,.78],.3),m([1,.98,.88],.62)]}
+const BY=(i,j)=>[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5][(j&3)*4+(i&3)]/16,OL='#0a0610';
+/* shape(w,h, height 0..1 or <0 outside, palette): lights a form by its slope, dithers it and outlines it */
+function shape(w,h,f,pal,o={}){pal=ramp(pal);const c=mk(w+2,h+2),x=c.getContext('2d');c.K=K;const v=new Float32Array((w+4)*(h+4)).fill(-1),V=(i,j)=>v[(j+2)*(w+4)+i+2];for(let j=0;j<h;j++)for(let i=0;i<w;i++)v[(j+2)*(w+4)+i+2]=f(i,j);
+ for(let j=-1;j<=h;j++)for(let i=-1;i<=w;i++){const a=V(i,j);if(a<0){if(!o.no&&(V(i-1,j)>=0||V(i+1,j)>=0||V(i,j-1)>=0||V(i,j+1)>=0)){x.fillStyle=OL;x.fillRect(i+1,j+1,1,1)}continue}
+  const n=k=>k<0?-.25:k,dx=n(V(i+1,j))-n(V(i-1,j)),dy=n(V(i,j+1))-n(V(i,j-1));let l=.52+(dx*.55+dy*.95)*(o.k||1.5)+(a-.5)*(o.d||.12)+(o.b||0);if(V(i,j+1)<0||V(i+1,j)<0&&i>w*.55)l-=.2;if(V(i,j-1)<0)l+=.22;l=clamp(l,0,.999)*4;let q=F(l);if(l-q>.35+BY(i,j)*.5)q++;q=clamp(q,0,4);const p=o.p?ramp(o.p(i,j)):pal;x.fillStyle=(o.c&&o.c(i,j,q))||p[q];x.fillRect(i+1,j+1,1,1)}return c}
+const bright=c=>{const q=RGB(c);return q[0]*.3+q[1]*.55+q[2]*.15};
+const rc=(x,X,Y,w,h,c)=>{x.fillStyle=c;const k=x.ks||1;if(k===1){fr(x,Math.round(X),Math.round(Y),Math.round(w),Math.round(h));return}const a=rnd(X*k),b=rnd(Y*k),w2=Math.max(w>0?1:0,rnd((X+w)*k)-a),h2=Math.max(h>0?1:0,rnd((Y+h)*k)-b);fr(x,a,b,w2,h2);
+ if(SHD&&x===g&&w2>9&&h2>6&&c.length===7&&bright(c)>.13){const p=ramp(c);x.fillStyle=p[3];fr(x,a,b,w2,1);x.fillStyle=p[1];fr(x,a,b+h2-2,w2,2);fr(x,a+w2-2,b,2,h2);for(let i=0;i<w2-2;i+=2){fr(x,a+i+1,b+h2-3,1,1);x.fillStyle=p[3];fr(x,a+i,b+1,1,1);x.fillStyle=p[1]}for(let j=0;j<h2-2;j+=2)fr(x,a+w2-3,b+j,1,1);x.fillStyle=p[4];fr(x,a+1,b,Math.min(6,w2>>2),1)}};
+const BALL={};
+function pc(x,X,Y,r,c,ry=r){const k=x.ks||1;X=rnd(X*k);Y=rnd(Y*k);r*=k;ry*=k;
+ if(SHD&&x===g&&r>5&&ry>3&&c.length===7&&bright(c)>.13){r=Math.round(r);ry=Math.round(ry);const id=c+r+'_'+ry;const b=BALL[id]||(BALL[id]=shape(r*2,ry*2,(i,j)=>{const a=(i+.5-r)/r,b=(j+.5-ry)/ry,d=a*a+b*b;return d>1?-1:Math.sqrt(1-d)},c,{no:1,k:1.2}));di(x,b,X-r-1,Y-ry-1);return}
+ x.fillStyle=c;const n=Math.ceil(ry);for(let j=-n;j<n;j++){const v=(j+.5)/ry;if(Math.abs(v)>1)continue;const w=Math.round(Math.sqrt(1-v*v)*r);if(w>0)fr(x,X-w,Y+j,w*2,1)}}
+function ring(x,X,Y,r,c,n=1){const q=x.ks||1;X*=q;Y*=q;r*=q;x.fillStyle=c;const k=Math.max(8,Math.ceil(r*6));for(let i=0;i<k;i++){const a=i/k*TAU;fr(x,Math.round(X+Math.cos(a)*r-.5),Math.round(Y+Math.sin(a)*r-.5),n,n)}}
+function ln(x,a,b,c2,d,c,n=1){const q=x.ks||1;if(q!==1){a*=q;b*=q;c2*=q;d*=q;if(n>1)n=rnd(n*q)}x.fillStyle=c;const k=Math.max(1,Math.ceil(Math.max(Math.abs(c2-a),Math.abs(d-b))));for(let i=0;i<=k;i++)fr(x,rnd(a+(c2-a)*i/k-(n>>1)),rnd(b+(d-b)*i/k-(n>>1)),n,n)}
 function box(x,X,Y,w,h,f=C.D,b=C.U){rc(x,X+1,Y,w-2,h,C.x);rc(x,X,Y+1,w,h-2,C.x);rc(x,X+1,Y+1,w-2,h-2,b);rc(x,X+2,Y+2,w-4,h-4,f)}
 
 /* ---- save ---- */
 const KEY='lights-out-arcade-2';
-const fresh=()=>({v:2,tix:0,own:{},outfit:'none',pet:'none',found:{},q:{moss:0,coil:0,pim:0},syn:{},tro:{},heat:0,er:null,old:0,time:0,lost:null,moss:[],x:{pl:{},car:{},mb:{},tp:{},tn:{},ch:{},tq:{},tit:{},wf:{spark:1},rec:{},mis:{}},cnt:{gens:0,dark:0,marbles:0,nights:0,kills:0,stages:0,wrecks:0,near:0,jumps:0,combo:0,road:0,quiet:0},ends:{},met:{},set:{music:1,sfx:1,shake:1,calm:0,auto:0,swap:0,size:1},btn:{},run:null});
+const fresh=()=>({v:2,tix:0,own:{},outfit:'none',pet:'none',found:{},q:{moss:0,coil:0,pim:0},syn:{},tro:{},heat:0,er:null,old:0,time:0,lost:null,moss:[],x:{pl:{},car:{},mb:{},tp:{},tn:{},ch:{},tq:{},tit:{},wf:{spark:1},rec:{},mis:{},ev:{}},cnt:{gens:0,dark:0,marbles:0,nights:0,kills:0,stages:0,wrecks:0,near:0,jumps:0,combo:0,road:0,quiet:0},ends:{},met:{},set:{music:1,sfx:1,shake:1,calm:0,auto:0,swap:0,size:1},btn:{},run:null});
 let S=fresh();
 function clean(o){const f=fresh();if(!o||typeof o!=='object')return f;const n=v=>Number.isFinite(+v)?Math.max(0,F(+v)):0,m=(a,b)=>{for(const k in b||{})if(/^[\w-]{1,20}$/.test(k))a[k]=typeof b[k]==='string'?b[k].slice(0,20):n(b[k])};
  f.tix=n(o.tix);f.time=n(o.time);f.old=o.old?1:0;{const l=o.lost;if(l&&typeof l.m==='string'&&typeof l.d==='string')f.lost={i:typeof l.i==='string'?l.i.slice(0,12):'',v:clamp(n(l.v),1,5),t:n(l.t),m:l.m.slice(0,6),s:n(l.s),d:l.d.slice(0,8),x:n(l.x),y:n(l.y)};f.moss=(Array.isArray(o.moss)?o.moss:[]).filter(q=>Array.isArray(q)&&typeof q[0]==='string').map(q=>[q[0].slice(0,12),clamp(n(q[1]),1,5)]).slice(0,30)}for(const k in f.x)m(f.x[k],(o.x||{})[k]);{const e=o.er;if(e&&Array.isArray(e.items)){f.er={items:e.items.filter(i=>typeof i==='string').slice(0,40),hp:Math.max(1,n(e.hp)),wep:String(e.wep||'spark').slice(0,12),fl:Math.max(1,n(e.fl)),pk:{},cu:{}};m(f.er.pk,e.pk);m(f.er.cu,e.cu)}}f.heat=clamp(n(o.heat),0,5);for(const k of['own','found','ends','met','syn','tro'])m(f[k],o[k]);for(const k of['q','cnt','set'])for(const j in f[k])if((o[k]||{})[j]!==undefined)f[k][j]=n(o[k][j]);f.set.size=clamp(f.set.size,0,2);
@@ -100,10 +125,11 @@ try{SLOT=clamp(+localStorage.getItem(KEY+'-cur')||1,1,3);if(!localStorage.getIte
 const save=()=>{if(window.syncC)syncC();if(!S.run&&!S.old)return;try{localStorage.setItem(sk(SLOT),JSON.stringify(S));localStorage.setItem(KEY+'-cur',SLOT)}catch(e){}};
 
 /* ---- input ---- */
+const UI=K===1?1:1.2;
 const keys={},ptr={},hot=[];let editing=null;
 const vx=e=>e.clientX*DPR/PX,vy=e=>e.clientY*DPR/PX;
 const side=s=>S.set.swap?(s==='L'?'R':'L'):s;
-function stick(s){const p=Object.values(ptr).find(q=>q.s===s);if(!p)return{x:0,y:0,m:0};const x=p.x-p.ox,y=p.y-p.oy,d=hyp(x,y),r=21;if(d<3)return{x:0,y:0,m:0};const m=Math.min(1,d/r);return{x:x/d*m,y:y/d*m,m}}
+function stick(s){const p=Object.values(ptr).find(q=>q.s===s);if(!p)return{x:0,y:0,m:0};const x=p.x-p.ox,y=p.y-p.oy,d=hyp(x,y),r=Math.round(21*UI);if(d<3)return{x:0,y:0,m:0};const m=Math.min(1,d/r);return{x:x/d*m,y:y/d*m,m}}
 function mv(){const s=stick('L');let x=s.x+(keys.KeyD?1:0)-(keys.KeyA?1:0),y=s.y+(keys.KeyS?1:0)-(keys.KeyW?1:0);const d=hyp(x,y);if(d>1){x/=d;y/=d}if(keys.ShiftLeft){x*=.5;y*=.5}return{x,y,m:Math.min(1,d)}}
 function am(){const s=stick('R');const x=s.x+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),y=s.y+(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);return{x,y,m:hyp(x,y)}}
 function clearIn(){for(const k in ptr)delete ptr[k];for(const k in keys)delete keys[k]}
