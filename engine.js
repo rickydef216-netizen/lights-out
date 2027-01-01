@@ -11,7 +11,12 @@ const rgbC={};const RGB=c=>rgbC[c]||(rgbC[c]=hex(c));
 
 /* ---- screen ---- */
 const cv=$('c');let VW=400,VH=190,PX=2,DPR=1,INS={l:0,r:0,t:0,b:0},portrait=false;
-const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+/* SOFT: keep every drawing surface in normal memory. Phones differ in which way is faster, so the first launch times both and remembers the winner */
+let SOFT=1;const mk0=(w,h,s)=>{const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d',{willReadFrequently:!!s});return c},mk=(w,h)=>mk0(w,h,SOFT);
+function pickSurface(){const o=document.createElement('canvas');o.width=o.height=4;const q=o.getContext('webgl');if(!q)return 1;const W0=507,H0=234,t=q.createTexture(),f=q.createFramebuffer(),px=new Uint8Array(4);q.bindTexture(q.TEXTURE_2D,t);q.texImage2D(q.TEXTURE_2D,0,q.RGBA,W0,H0,0,q.RGBA,q.UNSIGNED_BYTE,null);q.bindFramebuffer(q.FRAMEBUFFER,f);q.framebufferTexture2D(q.FRAMEBUFFER,q.COLOR_ATTACHMENT0,q.TEXTURE_2D,t,0);q.pixelStorei(q.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+ const sets=[0,1].map(s=>({c:mk0(W0,H0,s),i:mk0(40,40,s)})),run=(s,n)=>{const{c,i}=sets[s],x=c.getContext('2d');i.getContext('2d').fillRect(4,4,20,20);const a=performance.now();for(let k=0;k<n;k++){x.clearRect(0,0,W0,H0);for(let j=0;j<400;j++){x.fillStyle=j&1?'#5fe0b4':'#3a2a44';x.fillRect(j*7%W0,j*13%H0,1+j%9,1+j%3)}for(let j=0;j<70;j++)x.drawImage(i,j*31%W0,j*17%H0);q.texSubImage2D(q.TEXTURE_2D,0,0,0,q.RGBA,q.UNSIGNED_BYTE,c);q.readPixels(0,0,1,1,q.RGBA,q.UNSIGNED_BYTE,px)}return performance.now()-a};
+ run(0,3);run(1,3);let a=1e9,b=1e9;for(let k=0;k<3;k++){a=Math.min(a,run(0,8));b=Math.min(b,run(1,8))}const l=q.getExtension('WEBGL_lose_context');if(l)l.loseContext();return a<b*.8?0:1}
+try{const q=localStorage.getItem('lights-out-surface');if(q!==null)SOFT=+q;else{SOFT=pickSurface();localStorage.setItem('lights-out-surface',SOFT)}}catch(e){SOFT=1}
 /* K: how many screen pixels one world unit takes. Sharp = 1.25, Classic = 1. KW: the same for the scene on screen now (the road draws at full detail by itself) */
 let K=1.25;try{if(localStorage.getItem('lights-out-classic')==='1')K=1}catch(e){}
 let KW=K,UVW=400,UVH=190,INW=0;const rnd=v=>Math.floor(v+.5001),CP2=CanvasRenderingContext2D.prototype,fr=(x,a,b,w,h)=>CP2.fillRect.call(x,a,b,w,h),di=(x,...a)=>CP2.drawImage.apply(x,a),trR=(x,a,b)=>CP2.translate.call(x,a,b);
@@ -43,7 +48,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform sampler2D S,E,H,O;uniform vec2 V,K;uniform vec4 L[${ML}],Q[${ML}],D[${ML}],W[4];uniform vec3 A,P,Tn,FC;uniform vec2 Gy;uniform float ts,gt,tm,su,fl,vg,tr,ns;
+uniform sampler2D S,E,H,O;uniform vec2 V,K;uniform vec4 L[${ML}],Q[${ML}],D[${ML}],W[4];uniform vec3 A,P,Tn,FC;uniform vec2 Gy;uniform float ts,gt,tm,su,fl,vg,tr,ns,bq;
 float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float by(vec2 p){vec2 a=mod(p,2.),b=mod(floor(p*.5),2.);return (mod(a.x*2.+a.y*3.,4.)*4.+mod(b.x*2.+b.y*3.,4.))/16.;}
 void main(){vec2 p=vec2(floor(gl_FragCoord.x),V.y-1.-floor(gl_FragCoord.y)),q=p;
@@ -59,7 +64,7 @@ void main(){vec2 p=vec2(floor(gl_FragCoord.x),V.y-1.-floor(gl_FragCoord.y)),q=p;
  float mx=max(li.r,max(li.g,li.b));float qz=floor(mx*7.+by(p)*.8)/7.;li*=min(1.3,qz+.03)/max(mx,.001);
  vec3 col=s*li;
  float dw=length(floor((w-P.xy)/8.)*8.)+h(floor(w/8.))*14.;float gr=(dw<P.z?Gy.y:Gy.x)*(1.-smoothstep(.45,1.05,mx)*.85);float lm=dot(col,vec3(.3,.55,.15));col=mix(col,vec3(lm)*vec3(.72,.7,.95),gr);if(P.z>0.&&dw>P.z-9.&&dw<P.z&&P.z<1100.)col+=vec3(.55,.42,.15);
- vec4 em=texture2D(E,uv);vec3 bl=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));bl+=texture2D(E,uv+floor(o*2.5+.5)/V).rgb+texture2D(E,uv+floor(o*5.+.5)/V).rgb*.6;}
+ vec4 em=texture2D(E,uv);vec3 bl=vec3(0.);if(bq>0.){bl+=texture2D(E,uv+vec2(3.,0.)/V).rgb;bl+=texture2D(E,uv+vec2(2.,2.)/V).rgb;bl+=texture2D(E,uv+vec2(0.,2.)/V).rgb;bl+=texture2D(E,uv+vec2(-2.,2.)/V).rgb;bl+=texture2D(E,uv+vec2(-2.,0.)/V).rgb;bl+=texture2D(E,uv+vec2(-2.,-2.)/V).rgb;bl+=texture2D(E,uv+vec2(0.,-2.)/V).rgb;bl+=texture2D(E,uv+vec2(2.,-2.)/V).rgb;vec3 b2=vec3(0.);b2+=texture2D(E,uv+vec2(5.,0.)/V).rgb;b2+=texture2D(E,uv+vec2(4.,4.)/V).rgb;b2+=texture2D(E,uv+vec2(0.,5.)/V).rgb;b2+=texture2D(E,uv+vec2(-4.,4.)/V).rgb;b2+=texture2D(E,uv+vec2(-5.,0.)/V).rgb;b2+=texture2D(E,uv+vec2(-4.,-4.)/V).rgb;b2+=texture2D(E,uv+vec2(0.,-5.)/V).rgb;b2+=texture2D(E,uv+vec2(4.,-4.)/V).rgb;bl+=b2*.6;}
  col=col*(1.-em.a)+em.rgb+bl*.075;
  col*=Tn;if(su>0.){vec3 z=col.brg;z=mix(z,vec3(1.)-z*.9,.12);col=mix(col,z*1.15,su);}
  if(ns>0.)col+=(h(p+floor(tm*20.)*7.)-.5)*ns;
@@ -68,26 +73,29 @@ void main(){vec2 p=vec2(floor(gl_FragCoord.x),V.y-1.-floor(gl_FragCoord.y)),q=p;
  vec4 hd=texture2D(H,(p+.5)/V);col=col*(1.-hd.a)+hd.rgb;gl_FragColor=vec4(col,1.);}`));
  gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const a=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
- for(const n of['S','E','H','O','V','K','L','Q','D','W','A','P','Tn','FC','Gy','ts','gt','tm','su','fl','vg','tr','ns'])uni[n]=gl.getUniformLocation(pr,n)||gl.getUniformLocation(pr,n+'[0]');
+ for(const n of['S','E','H','O','V','K','L','Q','D','W','A','P','Tn','FC','Gy','ts','gt','tm','su','fl','vg','tr','ns','bq'])uni[n]=gl.getUniformLocation(pr,n)||gl.getUniformLocation(pr,n+'[0]');
  tex=[0,1,2,3].map(i=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t});
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);['S','E','H','O'].forEach((n,i)=>gl.uniform1i(uni[n],i));occDirty=true}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();gl=null});cv.addEventListener('webglcontextrestored',()=>initGL());
 let occDirty=true,occ=new Uint8Array(4096);
 const fL=new Float32Array(ML*4),fQ=new Float32Array(ML*4),fD=new Float32Array(ML*4),fW=new Float32Array(16);
+const SRF=[SCN,EMI,HUD];
 function present(t){if(!gl)return;const kx=rnd(cam.x*KW),ky=rnd(cam.y*KW);gl.viewport(0,0,VW,VH);
- [SCN,EMI,HUD].forEach((c,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c)});
+ const fit=tex.w===VW&&tex.h===VH;for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);if(fit)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,SRF[i]);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,SRF[i])}tex.w=VW;tex.h=VH;
  if(occDirty){occDirty=false;gl.activeTexture(gl.TEXTURE3);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,64,64,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,occ)}
  const mxl=[ML,9,5][QL];if(LT.length>mxl){const c=[VW/2,VH/2];LT.sort((a,b)=>(b[3]*b[2]-hyp(b[0]-c[0],b[1]-c[1])*.5)-(a[3]*a[2]-hyp(a[0]-c[0],a[1]-c[1])*.5));LT.length=mxl}
- fL.fill(0);LT.forEach((l,i)=>{fL.set([l[0],l[1],l[2],l[3]],i*4);fQ.set([...l[4],l[5]],i*4);fD.set([l[6],l[7],l[8],0],i*4)});fW.fill(0);FX.waves.slice(-4).forEach((w,i)=>fW.set([w.x*KW-kx,w.y*KW-ky,w.r*KW,w.s*(1-w.t/w.d)],i*4));
+ fL.fill(0);LT.forEach((l,i)=>{fL.set([l[0],l[1],l[2],l[3]],i*4);fQ.set(l[4],i*4);fQ[i*4+3]=QL>1?0:l[5];fD.set([l[6],l[7],l[8],0],i*4)});fW.fill(0);FX.waves.slice(-4).forEach((w,i)=>fW.set([w.x*KW-kx,w.y*KW-ky,w.r*KW,w.s*(1-w.t/w.d)],i*4));
  const U=uni,rf=S.set.calm;gl.uniform2f(U.V,VW,VH);gl.uniform2f(U.K,kx,ky);gl.uniform4fv(U.L,fL);gl.uniform4fv(U.Q,fQ);gl.uniform4fv(U.D,fD);gl.uniform4fv(U.W,fW);gl.uniform3fv(U.A,FX.amb);gl.uniform3f(U.P,FX.wave[0]*KW,FX.wave[1]*KW,FX.wave[2]*(FX.wave[2]<800?KW:1.4));gl.uniform1f(U.ts,16*KW);gl.uniform3fv(U.Tn,FX.tint);gl.uniform3fv(U.FC,FX.flashC);gl.uniform2f(U.Gy,FX.gray0,FX.gray1);
- gl.uniform1f(U.gt,rf?Math.min(.12,FX.glitch):Math.min(1,FX.glitch));gl.uniform1f(U.tm,t%600);gl.uniform1f(U.su,rf?FX.surge*.35:FX.surge);gl.uniform1f(U.fl,clamp(rf?FX.flash*.15:FX.flash*.7,0,1));gl.uniform1f(U.vg,FX.vig);gl.uniform1f(U.tr,FX.trans);gl.uniform1f(U.ns,FX.noise);gl.drawArrays(gl.TRIANGLES,0,3);LT=[]}
+ gl.uniform1f(U.gt,rf?Math.min(.12,FX.glitch):Math.min(1,FX.glitch));gl.uniform1f(U.tm,t%600);gl.uniform1f(U.su,rf?FX.surge*.35:FX.surge);gl.uniform1f(U.fl,clamp(rf?FX.flash*.15:FX.flash*.7,0,1));gl.uniform1f(U.vg,FX.vig);gl.uniform1f(U.tr,FX.trans);gl.uniform1f(U.ns,FX.noise);gl.uniform1f(U.bq,QL>1?0:1);gl.drawArrays(gl.TRIANGLES,0,3);LT=[]}
 
 /* ---- pixel font (5x7 columns) ---- */
 const FD='0000000000 00005F0000 0007000700 147F147F14 242A7F2A12 2313086462 3649562050 0008070300 001C224100 0041221C00 2A1C7F1C2A 08083E0808 0080703000 0808080808 0000606000 2010080402 3E5149453E 00427F4000 7249494946 2141494D33 1814127F10 2745454539 3C4A494931 4121110907 3649494936 464949291E 0000140000 0040340000 0008142241 1414141414 0041221408 0201590906 3E415D594E 7C1211127C 7F49494936 3E41414122 7F4141413E 7F49494941 7F09090901 3E41415173 7F0808087F 00417F4100 2040413F01 7F08142241 7F40404040 7F021C027F 7F0408107F 3E4141413E 7F09090906 3E4151215E 7F09192946 2649494932 03017F0103 3F4040403F 1F2040201F 3F4038403F 6314081463 0304780403 6159494D43 007F414141 0204081020 004141417F 0402010204 4040404040 0003070800 2054547840 7F28444438 3844444428 384444287F 3854545418 00087E0902 18A4A49C78 7F08040478 00447D4000 2040403D00 7F10284400 00417F4000 7C04780478 7C08040478 3844444438 FC18242418 18242418FC 7C08040408 4854545424 04043F4424 3C4040207C 1C2040201C 3C4030403C 4428102844 4C9090907C 4464544C44'.split(' ');
 const GW=[],GX=[];FD.forEach((s,i)=>{const c=[0,1,2,3,4].map(k=>parseInt(s.substr(k*2,2),16));let a=c.findIndex(v=>v),b=4;while(b>0&&!c[b])b--;if(a<0){a=0;b=2}GX[i]=c.slice(a,b+1);GW[i]=b-a+1});
 const atl={};function atlas(col){if(atl[col])return atl[col];const c=mk(FD.length*6,8),x=c.getContext('2d');x.fillStyle=col;GX.forEach((cs,i)=>cs.forEach((v,k)=>{for(let b=0;b<8;b++)if(v>>b&1)x.fillRect(i*6+k,b,1,1)}));return atl[col]=c}
 const tw=(s,z=1)=>{let w=0;for(const c of String(s))w+=(GW[c.charCodeAt(0)-32]||3)+1;return(w-1)*z};
-function T(x,s,X,Y,col=C.w,al=0,z=1,sh=C.k){s=String(s);const kk=x.ks||1;X=Math.round(X*kk-(al===1?tw(s,z)/2:al===2?tw(s,z):0));Y=Math.round(Y*kk);const put=(c,ox,oy)=>{const a=atlas(c);let q=X+ox;for(const h of s){const i=h.charCodeAt(0)-32;if(i>=0&&i<FD.length){di(x,a,i*6,0,GW[i],8,q,Y+oy,GW[i]*z,8*z);q+=(GW[i]+1)*z}}};if(sh){put(sh,z,z);put(sh,0,z);}put(col,0,0)}
+/* things drawn the same way again and again (buttons, words, rings) are kept as small pictures: one draw in place of dozens */
+const KEEP=new Map;let SEEN=new Map;function keep(k,w,h,fn){const e=KEEP.get(k);if(e)return e;const n=(SEEN.get(k)||0)+1;if(n<5){if(SEEN.size>600)SEEN=new Map;SEEN.set(k,n);return null}SEEN.delete(k);if(KEEP.size>500)KEEP.clear();const c=mk(w,h),x=c.getContext('2d');x.ks=1;KEEPING=1;try{fn(x)}finally{KEEPING=0}KEEP.set(k,c);return c}let KEEPING=0;
+function T(x,s,X,Y,col=C.w,al=0,z=1,sh=C.k){s=String(s);const kk=x.ks||1;X=Math.round(X*kk-(al===1?tw(s,z)/2:al===2?tw(s,z):0));Y=Math.round(Y*kk);if(!KEEPING&&s.length>1){const c=keep('T'+z+col+sh+s,(tw(s,1)+3)*z,9*z,q=>T(q,s,0,0,col,0,z,sh));if(c){di(x,c,X,Y);return}}const put=(c,ox,oy)=>{const a=atlas(c);let q=X+ox;for(const h of s){const i=h.charCodeAt(0)-32;if(i>=0&&i<FD.length){di(x,a,i*6,0,GW[i],8,q,Y+oy,GW[i]*z,8*z);q+=(GW[i]+1)*z}}};if(sh){put(sh,z,z);put(sh,0,z);}put(col,0,0)}
 const wrapC={};function wrap(s,w){const k=s+w;if(wrapC[k])return wrapC[k];const o=[];let l='';for(const a of s.split(' ')){const t=l?l+' '+a:a;if(tw(t)>w&&l){o.push(l);l=a}else l=t}o.push(l);return wrapC[k]=o}
 
 /* ---- pixel shapes ---- */
@@ -106,9 +114,15 @@ const rc=(x,X,Y,w,h,c)=>{x.fillStyle=c;const k=x.ks||1;if(k===1){fr(x,Math.round
 const BALL={};
 function pc(x,X,Y,r,c,ry=r){const k=x.ks||1;X=rnd(X*k);Y=rnd(Y*k);r*=k;ry*=k;
  if(SHD&&x===g&&r>5&&ry>3&&c.length===7&&bright(c)>.13){r=Math.round(r);ry=Math.round(ry);const id=c+r+'_'+ry;const b=BALL[id]||(BALL[id]=shape(r*2,ry*2,(i,j)=>{const a=(i+.5-r)/r,b=(j+.5-ry)/ry,d=a*a+b*b;return d>1?-1:Math.sqrt(1-d)},c,{no:1,k:1.2}));di(x,b,X-r-1,Y-ry-1);return}
- x.fillStyle=c;const n=Math.ceil(ry);for(let j=-n;j<n;j++){const v=(j+.5)/ry;if(Math.abs(v)>1)continue;const w=Math.round(Math.sqrt(1-v*v)*r);if(w>0)fr(x,X-w,Y+j,w*2,1)}}
-function ring(x,X,Y,r,c,n=1){const q=x.ks||1;X*=q;Y*=q;r*=q;x.fillStyle=c;const k=Math.max(8,Math.ceil(r*6));for(let i=0;i<k;i++){const a=i/k*TAU;fr(x,Math.round(X+Math.cos(a)*r-.5),Math.round(Y+Math.sin(a)*r-.5),n,n)}}
-function ln(x,a,b,c2,d,c,n=1){const q=x.ks||1;if(q!==1){a*=q;b*=q;c2*=q;d*=q;if(n>1)n=rnd(n*q)}x.fillStyle=c;const k=Math.max(1,Math.ceil(Math.max(Math.abs(c2-a),Math.abs(d-b))));for(let i=0;i<=k;i++)fr(x,rnd(a+(c2-a)*i/k-(n>>1)),rnd(b+(d-b)*i/k-(n>>1)),n,n)}
+ const n=Math.ceil(ry);if(!KEEPING&&r>2&&n>2){const m=Math.ceil(r)+1,q=keep('O'+c+r+'_'+ry,m*2,n*2,q=>pc(q,m,n,r,c,ry));if(q){di(x,q,X-m,Y-n);return}}
+ x.fillStyle=c;let y0=0,w0=0;for(let j=-n;j<=n;j++){const v=(j+.5)/ry,w=j<n&&Math.abs(v)<=1?Math.round(Math.sqrt(1-v*v)*r):0;if(w!==w0){if(w0>0)fr(x,X-w0,Y+y0,w0*2,j-y0);y0=j;w0=w}}}
+/* joins single pixels that touch in a row or column into one bar */
+let bx=0,by=0,bw=0,bh=0;function dot(x,a,b,n){if(bw){if(b===by&&bh===n&&a>=bx-n&&a<=bx+bw){const e=Math.max(bx+bw,a+n);bx=Math.min(bx,a);bw=e-bx;return}if(a===bx&&bw===n&&b>=by-n&&b<=by+bh){const e=Math.max(by+bh,b+n);by=Math.min(by,b);bh=e-by;return}fr(x,bx,by,bw,bh)}bx=a;by=b;bw=bh=n}
+const dotEnd=x=>{if(bw)fr(x,bx,by,bw,bh);bw=0};
+function ring(x,X,Y,r,c,n=1){const q=x.ks||1;X*=q;Y*=q;r*=q;if(!(r>0))return;
+ if(!KEEPING&&r>2){const a=Math.floor(X),b=Math.floor(Y),u=X-a,v=Y-b,m=Math.ceil(r)+2,k=keep('R'+c+r+'_'+n+'_'+u.toFixed(3)+'_'+v.toFixed(3),m*2+n,m*2+n,k=>ring(k,m+u,m+v,r,c,n));if(k){di(x,k,a-m,b-m);return}}
+ x.fillStyle=c;const k=Math.max(8,Math.ceil(r*6));for(let i=0;i<k;i++){const a=i/k*TAU;dot(x,Math.round(X+Math.cos(a)*r-.5),Math.round(Y+Math.sin(a)*r-.5),n)}dotEnd(x)}
+function ln(x,a,b,c2,d,c,n=1){const q=x.ks||1;if(q!==1){a*=q;b*=q;c2*=q;d*=q;if(n>1)n=rnd(n*q)}x.fillStyle=c;const k=Math.max(1,Math.ceil(Math.max(Math.abs(c2-a),Math.abs(d-b))));for(let i=0;i<=k;i++)dot(x,rnd(a+(c2-a)*i/k-(n>>1)),rnd(b+(d-b)*i/k-(n>>1)),n);dotEnd(x)}
 function box(x,X,Y,w,h,f=C.D,b=C.U){rc(x,X+1,Y,w-2,h,C.x);rc(x,X,Y+1,w,h-2,C.x);rc(x,X+1,Y+1,w-2,h-2,b);rc(x,X+2,Y+2,w-4,h-4,f)}
 
 /* ---- save ---- */

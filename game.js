@@ -187,9 +187,13 @@ function tick(dt){for(const p of Object.values(ptr))if(p.s==='X'&&p.scr)0;if(por
 function draw(){hot.length=0;KW=W.kind==='road'?1:K;g.ks=e2.ks=KW;u.clearRect(0,0,VW,VH);LT=[];inW(drawWorld);g.ks=e2.ks=1;const pl=GM==='play';
  if(portrait){drawRotate()}else{if(GM==='title')drawTitle();else if(GM!=='dead'||1)drawHud();if(pl&&TR)0;if(GM==='edit'){T(u,'Drag the buttons where you want them',VW/2,30+INS.t,C.y,1);button('eo',VW/2-84,VH/2-10,80,24,'Done',()=>{const b=editing;save();b()},1);button('er',VW/2+4,VH/2-10,80,24,'Reset',()=>{S.btn={};layout();save()})}if(GM==='menu'&&MN)drawMenu();if(GM==='dlg'&&DL)drawDlg();if(scare)drawScare();
  if(NT&&(GM==='play'||GM==='menu')){const q=clamp(Math.min((NT.m-NT.l)*6,NT.l*4),0,1),y=INS.t+(W.kind==='boss'?26:22)+(1-q)*-14,big=!NT.i,w=Math.max(tw(NT.a,big?2:1),tw(NT.b||''))+(NT.i?34:18),x=F(VW/2-w/2),h=NT.b?(big?32:27):big?22:18;u.globalAlpha=q;box(u,x,F(y),w,h,C.D,big?C.U:C.y);if(NT.i){const k=IMG[NT.i];u.drawImage(k,x+8,F(y+h/2-Math.min(18,k.height)/2),Math.min(18,k.width),Math.min(18,k.height))}T(u,NT.a,NT.i?x+28:VW/2,y+4,C.y,NT.i?0:1,big?2:1);if(NT.b)T(u,NT.b,NT.i?x+28:VW/2,y+(big?21:15),C.w,NT.i?0:1);u.globalAlpha=1}}
- if(!gl){const x=cv.getContext('2d');if(x){x.drawImage(SCN,0,0);x.drawImage(EMI,0,0);x.drawImage(HUD,0,0)}}else present(tm)}
-let last=0;function frame(t){requestAnimationFrame(frame);const dt=Math.min(.034,(t-last)/1000||0);if(GM==='play'&&!TR&&t-last<200){fa=fa*.98+(t-last)*.02;if(fa>25&&QL<2&&(fw+=1)>150){QL++;fw=0;fa=17}}last=t;tick(dt);draw()}
-let fa=17,fw=0;
+ if(!gl){const x=cv.getContext('2d');if(x){x.drawImage(SCN,0,0);x.drawImage(EMI,0,0);x.drawImage(HUD,0,0)}}else{if(SPD)T(u,Math.round(fps)+' fps  '+wk.toFixed(1)+' ms  detail '+(3-QL)+'/3  '+(SOFT?'A':'B'),VW/2,VH-9,C.w,1);present(tm)}}
+let last=0;function frame(t){requestAnimationFrame(frame);const dt=Math.min(.034,(t-last)/1000||0);if(GM==='play'&&!TR&&t-last<200)pace(t-last);last=t;const a=performance.now();tick(dt);draw();wk=wk*.95+(performance.now()-a)*.05}
+/* watches the speed: after about 1.5 slow seconds it drops one step of detail, and takes it back if that did not help */
+let wk=0,ps=0,pn=0,slow=0,was=0,hold=0,fps=60,SPD=0;try{SPD=+localStorage.getItem('lights-out-speed')||0}catch(e){}
+function pace(d){ps+=d;if(++pn<30)return;const v=ps/pn;ps=pn=0;fps=1000/v;if(hold>0){hold--;return}
+ if(was){if(v>was*.93){QL--;was=0;hold=120;return}was=0}
+ if(v>19.5&&QL<2){if(++slow>=3){slow=0;was=v;QL++;hold=2}}else slow=0}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GM==='play'&&!TR)pauseMenu();save();if(AC)AC.suspend()}else if(AC)AC.resume()});addEventListener('pagehide',save);
 addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,250));
 resize();try{initGL()}catch(e){console.error(e);gl=null}toTitle();layout();addEventListener('load',()=>requestAnimationFrame(frame));
